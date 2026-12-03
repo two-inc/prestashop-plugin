@@ -111,6 +111,19 @@ if command -v rsync &> /dev/null; then
         --exclude='composer.lock' \
         --exclude='package.json' \
         --exclude='package-lock.json' \
+        --exclude='/.github' \
+        --exclude='/.env.example' \
+        --exclude='/.next-major' \
+        --exclude='/.release-allowlist' \
+        --exclude='/AI_CONTEXT.md' \
+        --exclude='/bumpver.toml' \
+        --exclude='/Makefile' \
+        --exclude='/docker-compose.yml' \
+        --exclude='/frpc.toml' \
+        --exclude='/start-proxy.sh' \
+        --exclude='/phpstan.neon' \
+        --exclude='/phpstan-baseline.neon' \
+        --exclude='/phpstan-stubs.php' \
         ./ "${TEMP_DIR}/${MODULE_NAME}/"
 else
     # Fallback: use find and cp
@@ -140,6 +153,19 @@ else
         ! -name 'composer.lock' \
         ! -name 'package.json' \
         ! -name 'package-lock.json' \
+        ! -path './.github/*' \
+        ! -path './.env.example' \
+        ! -path './.next-major' \
+        ! -path './.release-allowlist' \
+        ! -path './AI_CONTEXT.md' \
+        ! -path './bumpver.toml' \
+        ! -path './Makefile' \
+        ! -path './docker-compose.yml' \
+        ! -path './frpc.toml' \
+        ! -path './start-proxy.sh' \
+        ! -path './phpstan.neon' \
+        ! -path './phpstan-baseline.neon' \
+        ! -path './phpstan-stubs.php' \
         -exec cp --parents {} "${TEMP_DIR}/${MODULE_NAME}/" \;
 fi
 
@@ -197,6 +223,12 @@ echo "  ✗ CLAUDE.md (AI context file)"
 echo "  ✗ AGENTS.md (agent instructions; links into .ai/)"
 echo "  ✗ PRODUCTION_REVIEW.md (internal docs)"
 echo "  ✗ tests/ and dev/ (test suite and development tooling)"
+echo "  ✗ .github/ (CI workflows and scripts)"
+echo "  ✗ Makefile, docker-compose.yml, frpc.toml, start-proxy.sh, .env.example (local dev environment)"
+echo "  ✗ phpstan.neon, phpstan-baseline.neon, phpstan-stubs.php (static analysis)"
+echo "  ✗ bumpver.toml, .next-major (release versioning)"
+echo "  ✗ AI_CONTEXT.md (AI context file)"
+echo "  ✗ .release-allowlist (packaging check input)"
 echo "  ✗ Development files (.DS_Store, logs, etc.)"
 echo ""
 echo "Ready for distribution! 🚀"
