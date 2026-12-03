@@ -1,0 +1,41 @@
+name: Artefact allowlist
+
+# Builds the release zip with package-release.sh and fails when it holds a
+# top-level entry that .release-allowlist does not name (TWO-27519).
+#
+# package-release.sh writes twopayment-v<version>.zip into the parent of the
+# module directory, so the repo is checked out into twopayment/ and the zip
+# lands in the workspace. stdin is /dev/null so a config.xml version mismatch
+# fails the build instead of waiting at the prompt.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  artefact-allowlist:
+    name: artefact-allowlist
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: twopayment
+          persist-credentials: false
+
+      - name: Build the release zip
+        id: build
+        run: |
+          set -euo pipefail
+          bash twopayment/package-release.sh </dev/null
+          zips=(twopayment-v*.zip)
+          [ "${#zips[@]}" -eq 1 ] && [ -f "${zips[0]}" ] || { echo "::error::expected one twopayment-v*.zip, got: ${zips[*]}"; exit 1; }
+          echo "zip=${zips[0]}" >> "$GITHUB_OUTPUT"
+
+      - uses: two-inc/actions-public/artefact-allowlist@main
+        with:
+          artefact: ${{ steps.build.outputs.zip }}
+          allowlist: twopayment/.release-allowlist
