@@ -68,13 +68,13 @@ describe('TwoOrderIntent.buildCompanyIntentMessage', () => {
     });
 
     test('brand override (TWO-25218) is honoured for approved messages, name-only', () => {
-        global.window.twopayment.intent_approved_notice = 'Zakelijk krediet voor %s is beschikbaar';
+        global.window.twopayment.intent_approved_notice = 'Business credit for %s is available';
         const message = intent.buildCompanyIntentMessage(true, 'Example Ltd', '556677-8899');
-        expect(message).toBe('Zakelijk krediet voor Example Ltd is beschikbaar');
+        expect(message).toBe('Business credit for Example Ltd is available');
     });
 
     test('brand override does not apply to declined messages', () => {
-        global.window.twopayment.intent_approved_notice = 'Zakelijk krediet voor %s is beschikbaar';
+        global.window.twopayment.intent_approved_notice = 'Business credit for %s is available';
         const message = intent.buildCompanyIntentMessage(false, 'Example Ltd', '556677-8899');
         expect(message).toBe('Two is not available for this order by Example Ltd (556677-8899)');
     });
