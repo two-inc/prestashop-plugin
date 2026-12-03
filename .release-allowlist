@@ -1,0 +1,18 @@
+# Top-level entries the release zip may contain, relative to the
+# wrapping twopayment/ directory. One per line, directories end with /,
+# exact names only. Built by package-release.sh, which excludes this file.
+.two-deployed-commit
+CHANGELOG.md
+README.md
+brands/
+classes/
+config/
+config.xml
+controllers/
+index.php
+logo.png
+override/
+translations/
+twopayment.php
+upgrade/
+views/

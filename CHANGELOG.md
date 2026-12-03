@@ -24,6 +24,7 @@ The version jumps to 4.2.0 to align with the other Two plugins.
 - **The custom request headers help reads cleanly** (TWO-27370). It showed `&quot;Also send from browser&quot;` and "brower"; it now names the column without quotation marks and says "browser".
 - **Company search shows "&" in company names** (TWO-27368). A result whose name contains "&" showed `&amp;` once the search marked the matched text, because the marked label is HTML and its text was shown without decoding. The label's text is now decoded before it is shown, still as text only, so an escaped tag in a name reads as the tag and never becomes markup. The selected company name, and the messages that name it, were never affected.
 - **"View error log" works on upgraded shops** (TWO-27355). Only a fresh install registered the error log's back-office page, so a shop upgraded from an earlier version opened "View error log", and the snapshot and trace downloads, onto PrestaShop's page-not-found screen. The module now registers that page on an existing install when it is missing, as it already did for the invoice download.
+- **The release zip holds only the module** (TWO-27519). It no longer ships the CI workflows, the local development stack, static-analysis config or release-versioning files. `.release-allowlist` lists every top-level entry the zip may contain.
 
 ## [2.7.24] - Unreleased
 
