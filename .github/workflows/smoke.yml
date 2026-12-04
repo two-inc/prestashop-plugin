@@ -247,15 +247,25 @@ jobs:
         run: |
           set -o pipefail
           dev/ci/assert-module-healthy.sh "$HEAD_VER"
-          # A version bump between the prior release and HEAD must go
-          # through at least one upgrade/upgrade-*.php script — otherwise
-          # every downstream check below (version match, checksum, config
-          # survival) can pass having exercised zero migration code, which
-          # defeats the point of this job existing (upstream CLI-upgrade is
-          # broken; see dev/ci/upgrade-module.sh). Only a same-version HEAD
-          # (no release-worthy change yet) legitimately runs none.
-          if [ "$HEAD_VER" != "$PRIOR_VER" ] && [ "${NUMBER_UPGRADED:-0}" -eq 0 ]; then
-            echo "::error::HEAD version ($HEAD_VER) exceeds prior release ($PRIOR_VER) but no upgrade script ran (number_upgraded=0)"
+          # Every upgrade/upgrade-<v>.php with PRIOR_VER < v <= HEAD_VER must
+          # have run, and nothing else: PrestaShop skips a misnamed or
+          # unreachable script silently (number_upgraded stays short), and
+          # the checks below can otherwise pass having exercised none of
+          # the migration code in range. A version rise with no script in
+          # range is legitimate (TWO-27520): the version bot patch-bumps
+          # every PR into staging, and most releases migrate nothing.
+          in_range=0
+          for f in upgrade/upgrade-*.php; do
+            v=${f##*/upgrade-}
+            v=${v%.php}
+            if .github/scripts/version-lt.sh "$PRIOR_VER" "$v" \
+              && ! .github/scripts/version-lt.sh "$HEAD_VER" "$v"; then
+              in_range=$((in_range + 1))
+            fi
+          done
+          echo "upgrade scripts in range ($PRIOR_VER, $HEAD_VER]: $in_range; ran: ${NUMBER_UPGRADED:-0}"
+          if [ "${NUMBER_UPGRADED:-0}" -ne "$in_range" ]; then
+            echo "::error::$in_range upgrade script(s) lie between prior release $PRIOR_VER and HEAD $HEAD_VER, but ${NUMBER_UPGRADED:-0} ran"
             exit 1
           fi
           # The deployed main file is HEAD's, not the prior release's — a
@@ -285,11 +295,17 @@ jobs:
           stamps=$(docker exec "ps-$SFX" sed -n \
             's/^[[:space:]]*\*[[:space:]]*version:[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' \
             "$override" | sort -u | tr '\n' ' ' | sed 's/ $//')
-          if [ "$stamps" != "$HEAD_VER" ]; then
-            echo "::error::shop-level override is stamped '$stamps', expected only '$HEAD_VER' — the migration did not rewrite it"
+          # With no upgrade script in range nothing rewrites the shop copy, so
+          # it keeps the prior release's stamp. That copy is still current:
+          # check-override-migration.sh fails any PR that changes override/
+          # without a script calling TwoOverrideMigrator::refresh().
+          want_stamp=$HEAD_VER
+          [ "$in_range" -eq 0 ] && want_stamp=$PRIOR_VER
+          if [ "$stamps" != "$want_stamp" ]; then
+            echo "::error::shop-level override is stamped '$stamps', expected only '$want_stamp' — the migration did not rewrite it"
             exit 1
           fi
-          echo "shop-level override present and stamped $HEAD_VER"
+          echo "shop-level override present and stamped $want_stamp"
           # Config seeded on the prior version survives the upgrade.
           val=$(docker exec "psdb-$SFX" mysql -uroot -padmin -N -B prestashop \
             -e "SELECT value FROM ps_configuration WHERE name='PS_TWO_MERCHANT_API_KEY' ORDER BY id_configuration DESC LIMIT 1")
