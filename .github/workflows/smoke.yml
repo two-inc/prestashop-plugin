@@ -255,12 +255,16 @@ jobs:
           # range is legitimate (TWO-27520): the version bot patch-bumps
           # every PR into staging, and most releases migrate nothing.
           in_range=0
+          refresh_in_range=0
           for f in upgrade/upgrade-*.php; do
             v=${f##*/upgrade-}
             v=${v%.php}
             if .github/scripts/version-lt.sh "$PRIOR_VER" "$v" \
               && ! .github/scripts/version-lt.sh "$HEAD_VER" "$v"; then
               in_range=$((in_range + 1))
+              if grep -q 'TwoOverrideMigrator::refresh' "$f"; then
+                refresh_in_range=$((refresh_in_range + 1))
+              fi
             fi
           done
           echo "upgrade scripts in range ($PRIOR_VER, $HEAD_VER]: $in_range; ran: ${NUMBER_UPGRADED:-0}"
@@ -295,12 +299,18 @@ jobs:
           stamps=$(docker exec "ps-$SFX" sed -n \
             's/^[[:space:]]*\*[[:space:]]*version:[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' \
             "$override" | sort -u | tr '\n' ' ' | sed 's/ $//')
-          # With no upgrade script in range nothing rewrites the shop copy, so
-          # it keeps the prior release's stamp. That copy is still current:
-          # check-override-migration.sh fails any PR that changes override/
-          # without a script calling TwoOverrideMigrator::refresh().
+          # Only TwoOverrideMigrator::refresh() rewrites the shop copy. With no
+          # script in range calling it, the copy keeps the prior release's
+          # stamp, and it is current only if the module's override/ template
+          # is unchanged since the prior release.
           want_stamp=$HEAD_VER
-          [ "$in_range" -eq 0 ] && want_stamp=$PRIOR_VER
+          if [ "$refresh_in_range" -eq 0 ]; then
+            want_stamp=$PRIOR_VER
+            if ! diff -r /tmp/prior-module/override override; then
+              echo "::error::override/ changed since $PRIOR_VER, but no upgrade script in range calls TwoOverrideMigrator::refresh(), so shops keep the old copy"
+              exit 1
+            fi
+          fi
           if [ "$stamps" != "$want_stamp" ]; then
             echo "::error::shop-level override is stamped '$stamps', expected only '$want_stamp' — the migration did not rewrite it"
             exit 1
