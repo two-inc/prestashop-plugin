@@ -7391,7 +7391,8 @@ class TwoCompanySearch {
     /**
      * Whether a registry `region` is a code rather than a name (TWO-27634): an
      * ISO 3166-2 code (`ES-B`, `BG-01`) or one to three upper-case letters or
-     * digits (`RM`, `B`, `75C`). Case-sensitive on purpose, so a name such as
+     * digits (`RM`, `B`, `75C`). The ISO form is matched in any case, since no
+     * name has that shape. The bare form is case-sensitive, so a name such as
      * `Kent` or `ILE DE FRANCE` is never read as a code.
      *
      * @param {string} region
@@ -7400,7 +7401,7 @@ class TwoCompanySearch {
     static isRegionCode(region) {
         const value = String(region == null ? '' : region).trim();
 
-        return TwoCompanySearch.REGION_ISO_CODE.test(value) || /^[A-Z0-9]{1,3}$/.test(value);
+        return TwoCompanySearch.REGION_ISO_CODE.test(value.toUpperCase()) || /^[A-Z0-9]{1,3}$/.test(value);
     }
 
     /**

@@ -1053,7 +1053,7 @@ describe('region routing: the state select where there is one, the city where th
     });
 
     test.each([
-        ['ES-B', true], ['BG-01', true], ['RM', true], ['B', true], ['75C', true],
+        ['ES-B', true], ['es-b', true], ['BG-01', true], ['RM', true], ['B', true], ['75C', true],
         ['Kent', false], ['KENT', false], ['ILE DE FRANCE', false], ['Île-de-France', false],
     ])('isRegionCode(%s) is %s', (region, expected) => {
         expect(TwoCompanySearch.isRegionCode(region)).toBe(expected);
