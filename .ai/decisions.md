@@ -347,11 +347,13 @@ inconvenient to attribute:
   a matching first and second line, so deduping would be wrong. So an address
   whose `building` equals its `street` writes that text to both lines.
 - **`region` → the form's state/county select where one exists, otherwise appended to `city` with a
-  comma** (`"Ashford, Kent"`). The state match is best-effort by necessity: the response carries a
-  region NAME with no code, PrestaShop needs a shop-local state id, so the only join available is on
-  the visible label (trimmed, case-folded, `data-iso-code` also accepted). No match writes nothing
-  rather than guessing. Most countries render no state field at all, and the alternative to
-  appending is losing the region. A blank or unmatched region does clear a state the plugin
+  comma** (`"Ashford, Kent"`). The region arrives as an ISO 3166-2 code (`ES-B`), a bare code
+  (`RM`) or a name (`ILE DE FRANCE`), so since TWO-27634 the state is matched on the shop's state
+  code (published as `window.twopayment.states`, or the theme's `data-iso-code`) before its name;
+  `stateOptionValueForRegion()` states the order. No match writes nothing rather than guessing.
+  Most countries render no state field at all, and the alternative to appending is losing the
+  region, so a name is appended; a code (`isRegionCode()`) is not, because it means nothing in a
+  city. A blank or unmatched region does clear a state the plugin
   wrote for an earlier record, as a blank address line does, so two records' fields are never
   mixed; a state the buyer chose stays (TWO-26775).
 - **`address2` and `state` are therefore added to `MIRRORED_ADDRESS_FIELDS` and to

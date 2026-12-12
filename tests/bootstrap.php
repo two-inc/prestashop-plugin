@@ -1327,6 +1327,16 @@ namespace {
         {
             return StubStore::$states[(int) $id] ?? '';
         }
+
+        /**
+         * No codes in the stub: StubStore holds state names only.
+         *
+         * @return array<int,array{id_state:int,iso_code:string}>
+         */
+        public static function getStates($idLang = false, $active = false): array
+        {
+            return [];
+        }
     }
 
     class Product

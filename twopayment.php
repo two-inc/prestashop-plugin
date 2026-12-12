@@ -8112,6 +8112,15 @@ class Twopayment extends PaymentModule
         foreach ($countries as $country) {
             $param_countries[$country['id_country']] = Tools::strtolower($country['iso_code']);
         }
+        // id_state => the shop's state code, so company search can match a
+        // registry region given as a code (TWO-27634): core's state select
+        // renders the name only.
+        $param_states = array();
+        foreach ((array) State::getStates(false, true) as $state) {
+            if (isset($state['id_state'], $state['iso_code']) && (string) $state['iso_code'] !== '') {
+                $param_states[(int) $state['id_state']] = (string) $state['iso_code'];
+            }
+        }
         // Build FE i18n (strings are translated by PrestaShop according to current language)
         $i18n = array(
             'checking_eligibility' => sprintf($this->l('Checking %s payment eligibility...'), $this->getTwoBrandConfig('product_name')),
@@ -8372,6 +8381,7 @@ class Twopayment extends PaymentModule
                 'client_version' => $client_params['client_v'],
                 'merchant' => isset($client_params['merchant']) ? $client_params['merchant'] : '',
                 'countries' => $param_countries,
+                'states' => $param_states,
                 'available_payment_terms' => $this->getAvailablePaymentTerms(),
                 // 0, not a day count, when no term is offered.
                 'default_payment_term' => (int) $this->getDefaultPaymentTerm(),

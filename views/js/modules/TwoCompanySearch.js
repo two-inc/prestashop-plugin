@@ -119,6 +119,9 @@ class TwoCompanySearch {
     // against blanking an answer the buyer gave us.
     static AUTOFILL_MARKER_ATTR = 'data-two-autofilled-value';
 
+    // An ISO 3166-2 subdivision code, `ES-B` or `BG-01` (TWO-27634).
+    static REGION_ISO_CODE = /^([A-Z]{2})-([A-Z0-9]{1,3})$/;
+
     // THERE IS NO "hide the identification field" MARKER HERE, AND MUST NOT BE
     // ONE (TWO-40): an internal (`TWO:`-prefixed) identifier is never written
     // into the visible `dni` field, which core also renders into address blocks,
@@ -249,6 +252,7 @@ class TwoCompanySearch {
         this._page = {
             i18n: page.i18n || {},
             countries: page.countries || null,
+            states: page.states || null,
             searchCountry: page.company_search_country || '',
             orderIntentUrl: page.order_intent_url || '',
             ajaxToken: page.ajax_token || ''
@@ -7286,40 +7290,118 @@ class TwoCompanySearch {
     }
 
     /**
-     * The option VALUE in a state select whose name matches a free-text region, or
-     * null when there is no such option.
+     * The option VALUE in a state select that a registry `region` stands for, or
+     * null when no option is a safe match (TWO-27634).
      *
-     * Best-effort by design, and the limits are worth stating: the autofill response
-     * gives a region as a NAME with no code beside it, while PrestaShop needs a state
-     * id. So the only available join is on the visible label, trimmed and
-     * case-folded, with the two-letter abbreviation accepted as well because several
-     * registries return "CA" where the shop shows "California". A region that
-     * matches nothing writes nothing rather than guessing.
+     * Registries answer in mixed forms: an ISO 3166-2 code (`ES-B`), a bare code
+     * (`RM`) or a name (`ILE DE FRANCE`), and some shops already store the prefix
+     * (`BG-01`). An option's code is the theme's `data-iso-code` / `data-iso`
+     * attribute where it renders one, else the shop's own `iso_code` from
+     * `window.twopayment.states`. Tried in order, first hit wins:
+     *
+     *  1. for a `<country>-<code>` value, the option whose code is the whole value;
+     *  2. for such a value of the form's own country, the option whose code (with
+     *     any `<country>-` prefix dropped) is the part after the prefix, numeric
+     *     parts compared as numbers so `FR-01` meets `1`;
+     *  3. the one option whose code, with or without its prefix, is the value;
+     *  4. the one option whose name is the value, ignoring case, accents,
+     *     hyphens and repeated spaces, so `ILE DE FRANCE` meets `Île-de-France`.
+     *
+     * A `<country>-<code>` value for another country matches nothing, and while
+     * the form's country is unknown step 2 is skipped. Steps 3 and 4 need exactly
+     * one option: a value two options share selects neither, because a wrong
+     * region is worse than none.
      *
      * @param {HTMLSelectElement} select
      * @param {string} region
+     * @param {string} [country] the form's ISO 3166-1 alpha-2 country, or ''
      * @returns {?string}
      */
-    stateOptionValueForRegion(select, region) {
-        const target = this.normalizeMirroredValue(region);
-        if (!target || !select || !select.options) {
+    stateOptionValueForRegion(select, region, country) {
+        const value = String(region == null ? '' : region).trim().toUpperCase();
+        if (!value || !select || !select.options) {
             return null;
         }
-        for (let index = 0; index < select.options.length; index++) {
-            const option = select.options[index];
-            if (!option.value) {
-                continue;
+        const countryIso = String(country == null ? '' : country).trim().toUpperCase();
+        const iso = TwoCompanySearch.REGION_ISO_CODE.exec(value);
+        if (iso && countryIso && iso[1] !== countryIso) {
+            return null;
+        }
+        const options = Array.prototype.filter.call(select.options, option => option.value)
+            .map(option => ({
+                value: option.value,
+                code: this.stateOptionCode(option),
+                name: this.foldRegionName(option.text)
+            }));
+        const unprefixed = code => code.replace(/^[A-Z]{2}-/, '');
+        const sameCode = (a, b) => a === b || (/^\d+$/.test(a) && /^\d+$/.test(b) && Number(a) === Number(b));
+        const only = matches => (matches.length === 1 ? matches[0].value : null);
+
+        if (iso) {
+            const whole = options.find(option => option.code === value);
+            if (whole) {
+                return whole.value;
             }
-            const name = this.normalizeMirroredValue(option.text);
-            const iso = this.normalizeMirroredValue(
-                option.getAttribute('data-iso-code') || option.getAttribute('data-iso') || ''
-            );
-            if (name === target || (iso !== '' && iso === target)) {
-                return option.value;
+            const suffix = countryIso
+                ? options.find(option => option.code && sameCode(unprefixed(option.code), iso[2]))
+                : null;
+            if (suffix) {
+                return suffix.value;
             }
         }
+        const name = this.foldRegionName(value);
 
-        return null;
+        return only(options.filter(option => option.code
+            && (option.code === value || unprefixed(option.code) === value)))
+            || only(options.filter(option => option.name === name));
+    }
+
+    /**
+     * A state option's code, upper case, or '' when neither the theme nor the
+     * shop's state table gives one.
+     *
+     * @param {HTMLOptionElement} option
+     * @returns {string}
+     */
+    stateOptionCode(option) {
+        const code = option.getAttribute('data-iso-code')
+            || option.getAttribute('data-iso')
+            || (this._page.states ? this._page.states[option.value] : '')
+            || '';
+
+        return String(code).trim().toUpperCase();
+    }
+
+    /**
+     * A region name folded for comparison: upper case, accents removed, and any
+     * run of hyphens or whitespace read as one space.
+     *
+     * @param {string} name
+     * @returns {string}
+     */
+    foldRegionName(name) {
+        return String(name == null ? '' : name)
+            .normalize('NFD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/[\s-]+/g, ' ')
+            .trim()
+            .toUpperCase();
+    }
+
+    /**
+     * Whether a registry `region` is a code rather than a name (TWO-27634): an
+     * ISO 3166-2 code (`ES-B`, `BG-01`) or one to three upper-case letters or
+     * digits (`RM`, `B`, `75C`). The ISO form is matched in any case, since no
+     * name has that shape. The bare form is case-sensitive, so a name such as
+     * `Kent` or `ILE DE FRANCE` is never read as a code.
+     *
+     * @param {string} region
+     * @returns {boolean}
+     */
+    static isRegionCode(region) {
+        const value = String(region == null ? '' : region).trim();
+
+        return TwoCompanySearch.REGION_ISO_CODE.test(value.toUpperCase()) || /^[A-Z0-9]{1,3}$/.test(value);
     }
 
     /**
@@ -7328,12 +7410,12 @@ class TwoCompanySearch {
      *
      * Two destinations, in order:
      *
-     *  - the form's own state/county select, when the country has one. Matched on the
-     *    visible name, best-effort - see stateOptionValueForRegion() for why that is
-     *    the only join available;
-     *  - otherwise appended to the CITY with a comma. Most countries render no state
-     *    field at all (GB among them), and the alternative to appending is losing the
-     *    region entirely.
+     *  - the form's own state/county select, when the country has one. Matched on
+     *    the state's code and then its name - see stateOptionValueForRegion();
+     *  - otherwise appended to the CITY with a comma, when the region is a name.
+     *    Most countries render no state field at all (GB among them), and the
+     *    alternative to appending is losing the region entirely. A code (see
+     *    isRegionCode()) is dropped instead, because it means nothing in a city.
      *
      * The city append writes through the same marker-and-record machinery as every
      * other field, so `"Ashford, Kent"` is attributable as ours and does not read as
@@ -7355,6 +7437,12 @@ class TwoCompanySearch {
         const scope = root ? $(root) : $(document);
         const select = scope.find("select[name='id_state'], select[name='state']").first();
         if (select.length > 0) {
+            // The states listed are the form's country's, so that is the country a
+            // `<country>-<code>` region must belong to (TWO-27634).
+            const countrySelect = scope.find("select[name='id_country'], select[name='country']").first();
+            const country = countrySelect.length > 0
+                ? this.countryIsoForOptionValue(countrySelect[0], countrySelect.val())
+                : '';
             // '' rather than the server-rendered value, for the reason given in
             // mirroredAddressFieldStates(): a state select can legitimately be empty,
             // so a server-rendered state is the buyer's saved answer and the
@@ -7364,11 +7452,11 @@ class TwoCompanySearch {
                 'state',
                 '',
                 name => {
-                    const match = this.stateOptionValueForRegion(select[0], String(name));
+                    const match = this.stateOptionValueForRegion(select[0], String(name), country);
                     return match === null ? '' : match;
                 }
             );
-            const optionValue = region ? this.stateOptionValueForRegion(select[0], region) : null;
+            const optionValue = region ? this.stateOptionValueForRegion(select[0], region, country) : null;
             if (optionValue === null) {
                 // Nothing to write, so a state of ours from an EARLIER record goes,
                 // as autoFillAddress() does for a blank line: left, it would sit
@@ -7380,7 +7468,9 @@ class TwoCompanySearch {
                 : {};
         }
 
-        if (!region) {
+        // A code is never written into the city (TWO-27634): `ES-B` or `RM` means
+        // nothing to a reader there, so only a name such as `Kent` is appended.
+        if (!region || TwoCompanySearch.isRegionCode(region)) {
             return {};
         }
         const cityField = scope.find("input[name='city']").first();

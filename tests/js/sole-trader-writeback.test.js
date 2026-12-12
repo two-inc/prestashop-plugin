@@ -1023,6 +1023,72 @@ describe('region routing: the state select where there is one, the city where th
     });
 
     /**
+     * TWO-27634: registries answer the region as an ISO 3166-2 code, a bare code
+     * or a name. Codes here come from the server's `window.twopayment.states`
+     * map, as on core's theme, which renders no code on a state option.
+     * Each row: region, form country, options as [value, name, code], expected.
+     */
+    test.each([
+        ['ES-B', 'ES', [['1', 'Barcelona', 'ES-B'], ['2', 'Madrid', 'ES-M']], '1', 'ES: the whole ISO code'],
+        ['ES-B', 'ES', [['1', 'Barcelona', 'B'], ['2', 'Burgos', 'BU']], '1', 'ES: the part after ES-'],
+        ['ES-B', 'IT', [['1', 'Barcelona', 'B']], null, 'ES: another country\'s code matches nothing'],
+        ['ES-B', '', [['1', 'Barcelona', 'B']], null, 'ES: no suffix match while the form country is unknown'],
+        ['RM', 'IT', [['1', 'Roma', 'RM'], ['2', 'Milano', 'MI']], '1', 'IT: a unique bare code'],
+        ['RM', 'IT', [['1', 'Roma', 'IT-RM'], ['2', 'Milano', 'IT-MI']], '1', 'IT: a bare code meets a prefixed shop code'],
+        ['RM', 'IT', [['1', 'Roma', 'RM'], ['2', 'Rome', 'RM']], null, 'IT: a code two options share selects neither'],
+        ['ILE DE FRANCE', 'FR', [['1', 'Île-de-France', ''], ['2', 'Normandie', '']], '1', 'FR: a unique name, accents and hyphens folded'],
+        ['ILE DE FRANCE', 'FR', [['1', 'Île-de-France', ''], ['2', 'Ile de France', '']], null, 'FR: a name two options share selects neither'],
+        ['BG-01', 'BG', [['1', 'Blagoevgrad', 'BG-01'], ['2', 'Burgas', 'BG-02']], '1', 'BG: a prefixed shop id, whole'],
+        ['BG-01', 'BG', [['1', 'Blagoevgrad', '1'], ['2', 'Burgas', '2']], '1', 'BG: a numeric suffix compared as a number'],
+    ].map(row => [row[4]].concat(row.slice(0, 4))))('%s', (description, region, country, options, expected) => {
+        document.body.innerHTML = '<select name="id_state"><option value="">-</option>'
+            + options.map(([value, name]) => '<option value="' + value + '">' + name + '</option>').join('')
+            + '</select>';
+        window.twopayment.states = {};
+        options.forEach(([value, , code]) => { window.twopayment.states[value] = code; });
+
+        const match = mount().stateOptionValueForRegion(stateSelect()[0], region, country);
+
+        expect([description, match]).toEqual([description, expected]);
+    });
+
+    test.each([
+        ['ES-B', true], ['es-b', true], ['BG-01', true], ['RM', true], ['B', true], ['75C', true],
+        ['Kent', false], ['KENT', false], ['ILE DE FRANCE', false], ['Île-de-France', false],
+    ])('isRegionCode(%s) is %s', (region, expected) => {
+        expect(TwoCompanySearch.isRegionCode(region)).toBe(expected);
+    });
+
+    /**
+     * TWO-27634: with no state select, only a name is appended to the city. A
+     * code is never written there.
+     */
+    test.each([
+        ['ES-B', 'Ashford', 'ES: an ISO code is not appended'],
+        ['RM', 'Ashford', 'IT: a bare code is not appended'],
+        ['BG-01', 'Ashford', 'BG: a prefixed id is not appended'],
+        ['ILE DE FRANCE', 'Ashford, ILE DE FRANCE', 'FR: a name is appended'],
+    ].map(row => [row[2], row[0], row[1]]))('%s', (description, region, expectedCity) => {
+        buildAddressesStep({ editing: 'invoice', countryId: ES_OPTION });
+
+        mount().adoptSoleTraderBuyer(buyerWithAddress({ region: region }));
+
+        expect([description, $("#invoice-address input[name='city']").val()]).toEqual([description, expectedCity]);
+    });
+
+    test('end to end: an ES-B region selects the state the server map codes, and records its name', () => {
+        buildAddressesStep({ editing: 'invoice', countryId: ES_OPTION });
+        addStateSelect([['31', 'Barcelona'], ['32', 'Burgos']]);
+        window.twopayment.states = { 31: 'B', 32: 'BU' };
+
+        mount().adoptSoleTraderBuyer(buyerWithAddress({ region: 'ES-B' }));
+
+        expect(stateSelect().val()).toBe('31');
+        expect(window.twopayment.mirror_writes.state).toBe('Barcelona');
+        expect($("#invoice-address input[name='city']").val()).toBe('Ashford');
+    });
+
+    /**
      * TWO-40 follow-up: the address-lookup switch does not gate a signup
      * completion, region included.
      */
