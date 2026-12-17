@@ -14631,7 +14631,7 @@ class Twopayment extends PaymentModule
      *
      * Usable only when it is a `TWO:` identifier, or holds a digit and is not the
      * company name. Anything else counts as no number, so the buyer is asked to
-     * pick their company. A company-search pick never reaches this check.
+     * pick their company. A company-search pick always passes it.
      *
      * @param string $candidate
      * @param string $company_name the company name beside it

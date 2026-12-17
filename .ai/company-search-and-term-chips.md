@@ -208,7 +208,7 @@ only when it starts with `TWO:` (in any case), or holds a digit and is not the
 company name. Anything else counts as no number, so the buyer is asked to pick.
 One rule, in `Twopayment::isTwoUsableOrgNumberCandidate()` and
 `TwoCompanyNumber.isUsableCandidate()`; call one of them at any new read point
-rather than writing the check again. A company-search pick is not checked.
+rather than writing the check again. The order-intent form check also sees a company-search pick, which always passes.
 
 ## The Payment-Term Chips Owe The Radio-Group Keyboard Contract
 
