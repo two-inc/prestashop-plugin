@@ -199,6 +199,17 @@ halves:
   address still holds the old one.
 
 
+## A `dni` Must Look Like An Organisation Number
+
+Some shops keep the company name in `dni`, and Two refuses an order carrying a
+name as its organisation number (TWO-27751). So a value from `dni`, a `companyid`
+address column, or the browser's copy of either counts as an organisation number
+only when it starts with `TWO:` (in any case), or holds a digit and is not the
+company name. Anything else counts as no number, so the buyer is asked to pick.
+One rule, in `Twopayment::isTwoUsableOrgNumberCandidate()` and
+`TwoCompanyNumber.isUsableCandidate()`; call one of them at any new read point
+rather than writing the check again. The order-intent form check also sees a company-search pick, which always passes.
+
 ## The Payment-Term Chips Owe The Radio-Group Keyboard Contract
 
 The chip row advertises itself as a radio group — a `radiogroup` container, `radio`

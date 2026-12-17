@@ -14623,6 +14623,35 @@ class Twopayment extends PaymentModule
     }
 
     /**
+     * Whether $candidate, read from a field whose meaning the shop's setup decides
+     * (the address `dni`, a `companyid` column, or the browser's copy of either),
+     * can be sent as an organisation number (TWO-27751). Some shops keep the
+     * company NAME in such a field, and Two refuses an order carrying a name as its
+     * organisation number.
+     *
+     * Usable only when it is a `TWO:` identifier, or holds a digit and is not the
+     * company name. Anything else counts as no number, so the buyer is asked to
+     * pick their company. A company-search pick always passes it.
+     *
+     * @param string $candidate
+     * @param string $company_name the company name beside it
+     * @return bool
+     */
+    public function isTwoUsableOrgNumberCandidate($candidate, $company_name)
+    {
+        $candidate = trim((string) $candidate);
+        if ($candidate === '') {
+            return false;
+        }
+        if (Tools::strtoupper(Tools::substr($candidate, 0, 4)) === 'TWO:') {
+            return true;
+        }
+
+        return preg_match('/\d/', $candidate) === 1
+            && Tools::strtolower($candidate) !== Tools::strtolower(trim((string) $company_name));
+    }
+
+    /**
      * The fields of the record holding the LAST VALUE THE MIRROR WROTE into each
      * field of the secondary address, as the short names the helpers below take
      * and return (TWO-40).
@@ -26543,6 +26572,10 @@ class Twopayment extends PaymentModule
             if ($companyId !== '' && $this->isTwoDisownedOrgNumber($companyId)) {
                 $companyId = '';
             }
+            // A `dni` the form copied across may hold the company name (TWO-27751).
+            if ($companyId !== '' && !$this->isTwoUsableOrgNumberCandidate($companyId, $address->company)) {
+                $companyId = '';
+            }
             if (!empty($companyId)) {
                 $fields['id'] = $companyId;
                 // A number typed in manual entry is the buyer's own (TWO-26775).
@@ -26774,7 +26807,9 @@ class Twopayment extends PaymentModule
      * Neither is returned when it is the number this cart's buyer disowned by
      * entering their company manually (TWO-26775): the saved address still holds
      * it until the buyer saves the form again, and once the company record is
-     * cleared this is the next place the resolvers look.
+     * cleared this is the next place the resolvers look. Nor when it fails
+     * isTwoUsableOrgNumberCandidate(), such as the company name kept in `dni`
+     * (TWO-27751).
      *
      * @param Address $address PrestaShop address object
      * @param string $countryIso Country ISO, for log context ONLY.
@@ -26794,7 +26829,10 @@ class Twopayment extends PaymentModule
         // first. With that record gone, a filled dni is returned ahead of it.
         if (!empty($address->dni)) {
             $dni = trim($address->dni);
-            if (preg_match('/^[A-Z0-9\-]{5,20}$/i', $dni) && !$this->isTwoDisownedOrgNumber($dni)) {
+            if (preg_match('/^[A-Z0-9\-]{5,20}$/i', $dni)
+                && !$this->isTwoDisownedOrgNumber($dni)
+                && $this->isTwoUsableOrgNumberCandidate($dni, $address->company)
+            ) {
                 PrestaShopLogger::addLog(
                     'TwoPayment: Found org number in dni field: ' . $dni . ' for ' . $countryIso,
                     1
@@ -26813,6 +26851,7 @@ class Twopayment extends PaymentModule
         // address first. Third-party modules that add a real column land here too.
         if (property_exists($address, 'companyid') && !empty($address->companyid)
             && !$this->isTwoDisownedOrgNumber($address->companyid)
+            && $this->isTwoUsableOrgNumberCandidate($address->companyid, $address->company)
         ) {
             PrestaShopLogger::addLog(
                 'TwoPayment: Found org number in companyid field: ' . $address->companyid . ' for ' . $countryIso,

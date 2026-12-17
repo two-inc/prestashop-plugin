@@ -45,6 +45,25 @@ var TwoCompanyNumber = {
         return text;
     },
 
+    /**
+     * Whether a value read from a field whose meaning the shop's setup decides
+     * (the address `dni`) can be used as an organisation number (TWO-27751). Some
+     * shops keep the company NAME there, and Two refuses it. Usable only when it
+     * is a `TWO:` identifier, or holds a digit and is not the company name; the
+     * server applies the same rule (isTwoUsableOrgNumberCandidate()).
+     */
+    isUsableCandidate: function (value, companyName) {
+        var text = (value === null || value === undefined) ? '' : String(value).trim();
+        if (text === '') {
+            return false;
+        }
+        if (TwoCompanyNumber.isInternal(text)) {
+            return true;
+        }
+        var name = (companyName === null || companyName === undefined) ? '' : String(companyName).trim();
+        return /\d/.test(text) && text.toLowerCase() !== name.toLowerCase();
+    },
+
     labelFor: function (name, number) {
         var displayName = (name === null || name === undefined) ? '' : String(name);
         var displayNumber = TwoCompanyNumber.forDisplay(number);

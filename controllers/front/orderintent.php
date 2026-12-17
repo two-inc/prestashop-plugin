@@ -1100,6 +1100,11 @@ class TwopaymentOrderintentModuleFrontController extends ModuleFrontController
         if ($companyId !== '' && $this->isManualEntryRequest() && $this->module->isTwoDisownedOrgNumber($companyId)) {
             $companyId = '';
         }
+        // The browser can carry a `dni` it copied across, which some shops fill
+        // with the company name (TWO-27751).
+        if ($companyId !== '' && !$this->module->isTwoUsableOrgNumberCandidate($companyId, $company)) {
+            $companyId = '';
+        }
 
         if (!empty($company) && !empty($companyId)) {
             PrestaShopLogger::addLog('TwoPayment: Company data retrieved from form data', 1);

@@ -23,6 +23,7 @@ This folder contains deterministic tests for order-building and payload safety l
 - Large rounded discount split handling keeps tax-formula validation stable
 - Cart-rule monetary (`value_real`/`value_tax_exc`) discount line attribution
 - Buyer company resolution across the intent, create and update payloads: the invoice address wins, the shipping address is the fallback, and the name and organisation number always come from the same address
+- Organisation-number candidates (`OrgNumberCandidateSpec`, TWO-27751): a company name in `dni`, or the browser's copy of it, is never sent as the organisation number, and the intent asks the buyer to pick their company
 - Tracking number sourcing (order_carrier vs legacy shipping_number) and the admin tracking-update hook
 - Order updates replaying the placed order (order lines, recorded taxes, the shipping each order charged, vouchers, invoiced wrapping rate) across every order of a multi-carrier split rather than the live cart, skipping an unchanged update, and leaving other payments alone
 - Partial refunds via credit slips: amount+currency payload, slip-ID idempotency key, remaining-balance guard, and duplicate-refund suppression

@@ -2562,8 +2562,12 @@ class TwoCompanySearch {
         // for Two flow. This direction is the customer's own input flowing
         // *into* the Two flow, not the lookup writing out, so it is not gated
         // by the address-lookup toggle. Never the number a manual entry walked
-        // away from, though (TWO-26775): that one is not the buyer's.
-        if (!orgNumber && dniValue && !this.isDisownedCompanyNumber(dniValue)) {
+        // away from, though (TWO-26775): that one is not the buyer's. Nor a value
+        // that is no organisation number, such as the company name (TWO-27751).
+        const companyName = this.companyField ? String(this.companyField.val() || '') : '';
+        if (!orgNumber && dniValue && !this.isDisownedCompanyNumber(dniValue)
+            && this.companyNumber().isUsableCandidate(dniValue, companyName)
+        ) {
             orgNumber = dniValue;
             this.organizationField.val(orgNumber);
 
